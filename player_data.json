@@ -1,19 +1,17 @@
 {
   "days": {
-    "2026-10-18": {
-      "start": "New Traxia",
+    "2026-10-31": {
+      "start": "Calle de Philippa",
       "target": "Filius Cathedral",
       "players": {
         "815787347526156310": {
           "name": "りんご　水野",
-          "current": "Filius Theatre",
-          "guesses": 3,
-          "distance": 3374.3661824163373,
-          "solved": false,
+          "current": "Filius Cathedral",
+          "guesses": 1,
+          "distance": 5285.631561128717,
+          "solved": true,
           "visited": [
-            "Promenade",
-            "Lunatic Eye",
-            "Filius Theatre"
+            "Filius Cathedral"
           ],
           "revealed": {}
         }

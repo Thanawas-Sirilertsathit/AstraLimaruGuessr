@@ -95,19 +95,14 @@ def distance(a: dict, b: dict) -> float:
 
 
 def direction(current: dict, target: dict) -> str:
-    """Give just ONE valid Minecraft cardinal direction, even for diagonals."""
+    """Point along the axis with the larger coordinate difference."""
     dx = target["coords"]["x"] - current["coords"]["x"]
     dz = target["coords"]["z"] - current["coords"]["z"]
-    choices = []
-    if dx > 0:
-        choices.append("East")
-    elif dx < 0:
-        choices.append("West")
-    if dz > 0:
-        choices.append("South")
-    elif dz < 0:
-        choices.append("North")
-    return random.choice(choices) if choices else "Here"
+    if abs(dx) >= abs(dz) and dx != 0:
+        return "East" if dx > 0 else "West"
+    if dz != 0:
+        return "South" if dz > 0 else "North"
+    return "Here"
 
 
 def count_hint(guess: str, answer: str) -> str:
@@ -363,19 +358,43 @@ async def paginated(interaction: discord.Interaction, items: list, title: str):
 
 @bot.tree.command(name="landmarks", description="Browse landmarks (10 per page).")
 async def landmarks_command(interaction: discord.Interaction):
-    await paginated(interaction, bot.landmarks, "🗺️ All landmarks")
+    await paginated(interaction, sorted(bot.landmarks, key=lambda p: normalize(p["name"])), "🗺️ All landmarks")
 
 
-@bot.tree.command(name="search", description="Search landmark names or regions.")
-@app_commands.describe(text="Part of a landmark name or region")
-async def search_command(interaction: discord.Interaction, text: str):
-    term = normalize(text)
-    if not term:
-        await interaction.response.send_message("Enter a name or region to search.", ephemeral=True)
+@bot.tree.command(name="search", description="Search by landmark name, region, or letter-count range.")
+@app_commands.describe(
+    text="Optional landmark name or region text",
+    min_length="Minimum number of letters (inclusive)",
+    max_length="Maximum number of letters (inclusive)")
+async def search_command(interaction: discord.Interaction, text: str | None = None,
+                         min_length: int | None = None, max_length: int | None = None):
+    term = normalize(text or "")
+    if not term and min_length is None and max_length is None:
+        await interaction.response.send_message(
+            "Enter a name/region or specify min_length and/or max_length.", ephemeral=True)
         return
-    results = [p for p in bot.landmarks if term in normalize(
-        p["name"]) or term in normalize(p.get("region", ""))]
-    await paginated(interaction, results, f"🔎 Search: {text[:80]}")
+    if (min_length is not None and min_length < 0) or (max_length is not None and max_length < 0):
+        await interaction.response.send_message("Letter lengths cannot be negative.", ephemeral=True)
+        return
+    if min_length is not None and max_length is not None and min_length > max_length:
+        await interaction.response.send_message("min_length cannot exceed max_length.", ephemeral=True)
+        return
+    results = sorted((p for p in bot.landmarks
+                      if (not term or term in normalize(p["name"]) or term in normalize(p.get("region", "")))
+                      and (min_length is None or len(letters(p["name"])) >= min_length)
+                      and (max_length is None or len(letters(p["name"])) <= max_length)),
+                     key=lambda p: normalize(p["name"]))
+    filters = []
+    if term:
+        filters.append(text[:60])
+    if min_length is not None or max_length is not None:
+        if min_length is not None and max_length is not None:
+            filters.append(f"{min_length}–{max_length} letters")
+        elif min_length is not None:
+            filters.append(f"at least {min_length} letters")
+        else:
+            filters.append(f"at most {max_length} letters")
+    await paginated(interaction, results, "🔎 Search: " + " · ".join(filters))
 
 
 @bot.tree.command(name="daily", description="Start or resume today's hunt for Nova.")
@@ -397,8 +416,9 @@ async def daily_command(interaction: discord.Interaction):
 
 async def landmark_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
     term = normalize(current)
-    candidates = [p["name"]
-                  for p in bot.landmarks if term in normalize(p["name"])]
+    candidates = sorted((p["name"]
+                         for p in bot.landmarks if term in normalize(p["name"])),
+                        key=normalize)
     choices = []
     for name in candidates[:25]:
         suffix = f" ({len(letters(name))} letters)"
