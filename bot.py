@@ -297,7 +297,7 @@ async def send_progress_map(interaction: discord.Interaction, mode: str) -> None
         log.exception("Unable to render/send %s journey map", mode)
 
 
-def landmark_page(items: list, index: int, title: str) -> discord.Embed:
+def landmark_page(items: list, index: int, title: str, private: bool = False) -> discord.Embed:
     pages = max(1, math.ceil(len(items) / PAGE_SIZE))
     index = max(0, min(index, pages - 1))
     embed = discord.Embed(title=title, color=discord.Color.purple())
@@ -315,12 +315,44 @@ def landmark_page(items: list, index: int, title: str) -> discord.Embed:
             ),
             inline=False)
     embed.set_footer(text=f"Page {index + 1}/{pages} · {len(items)} landmarks" + (
-        " · React ⬅️ / ➡️ to turn pages" if pages > 1 else ""))
+        (" · Use the buttons below" if private else " · React ⬅️ / ➡️ to turn pages") if pages > 1 else ""))
     return embed
 
 
-async def paginated(interaction: discord.Interaction, items: list, title: str):
-    await interaction.response.defer()
+class PrivateSearchPages(discord.ui.View):
+    def __init__(self, items: list, title: str, owner_id: int):
+        super().__init__(timeout=180)
+        self.items = items
+        self.title = title
+        self.owner_id = owner_id
+        self.index = 0
+        self.pages = max(1, math.ceil(len(items) / PAGE_SIZE))
+        self.previous.disabled = self.pages <= 1
+        self.next_page.disabled = self.pages <= 1
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("Only the person who used /search can navigate these results.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="Previous", emoji="⬅️", style=discord.ButtonStyle.secondary)
+    async def previous(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.index = (self.index - 1) % self.pages
+        await interaction.response.edit_message(embed=landmark_page(self.items, self.index, self.title, private=True), view=self)
+
+    @discord.ui.button(label="Next", emoji="➡️", style=discord.ButtonStyle.secondary)
+    async def next_page(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.index = (self.index + 1) % self.pages
+        await interaction.response.edit_message(embed=landmark_page(self.items, self.index, self.title, private=True), view=self)
+
+
+async def paginated(interaction: discord.Interaction, items: list, title: str, private: bool = False):
+    await interaction.response.defer(ephemeral=private)
+    if private:
+        view = PrivateSearchPages(items, title, interaction.user.id)
+        await interaction.followup.send(embed=landmark_page(items, 0, title, private=True), view=view, ephemeral=True)
+        return
     pages = max(1, math.ceil(len(items) / PAGE_SIZE))
     message = await interaction.followup.send(embed=landmark_page(items, 0, title), wait=True)
     if pages <= 1:
@@ -394,7 +426,7 @@ async def search_command(interaction: discord.Interaction, text: str | None = No
             filters.append(f"at least {min_length} letters")
         else:
             filters.append(f"at most {max_length} letters")
-    await paginated(interaction, results, "🔎 Search: " + " · ".join(filters))
+    await paginated(interaction, results, "🔎 Search: " + " · ".join(filters), private=True)
 
 
 @bot.tree.command(name="daily", description="Start or resume today's hunt for Nova.")
