@@ -304,5 +304,14 @@
 		"name": "WHCB Parkston",
 		"region": "Parkston",
 		"image": "whcb_parkston.png"
+	},
+	{
+		"coords": {
+			"x": -5344,
+			"z": 7539
+		},
+		"name": "Bacon's Brine Toyosato",
+		"region": "Toyosato",
+		"image": "bacon_brine_toyosato.png"
 	}
 ]
